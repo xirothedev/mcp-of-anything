@@ -62,7 +62,7 @@ export async function exchangeGithub(
   const id = user.id;
   if (typeof id !== 'number' && typeof id !== 'string') throw new Error('github user id missing');
   return {
-    id: 'github:' + String(id),
+    id: 'github-' + String(id),
     email: stringField(user, 'email'),
     name: stringField(user, 'login'),
   };
@@ -109,7 +109,7 @@ export async function exchangeGoogle(
   const sub = stringField(claims, 'sub');
   if (!sub) throw new Error('google subject missing');
   return {
-    id: 'google:' + sub,
+    id: 'google-' + sub,
     email: stringField(claims, 'email'),
     name: stringField(claims, 'name'),
   };

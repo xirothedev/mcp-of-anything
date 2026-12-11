@@ -1,0 +1,10 @@
+{
+  "mcp": {
+    "servers": {
+      "mcp-of-anything": {
+        "type": "remote",
+        "url": "https://mcp-of-anything-server.xirothedev.workers.dev/mcp"
+      }
+    }
+  }
+}
