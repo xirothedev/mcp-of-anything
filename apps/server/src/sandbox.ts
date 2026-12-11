@@ -5,6 +5,11 @@ export type ToolDispatcher = (name: string, args: unknown[]) => Promise<unknown>
 export interface SandboxOptions {
   memoryLimitBytes?: number;
   maxStackSizeBytes?: number;
+  /** Busy time allowed in one uninterrupted execution slice. */
+  sliceBudgetMs?: number;
+  /** Total busy time allowed across the whole run; awaiting does not count. */
+  totalBudgetMs?: number;
+  /** Backstop for runs that wait on something that never settles. */
   wallDeadlineMs?: number;
   maxToolCalls?: number;
 }
@@ -53,20 +58,37 @@ type Outcome = { kind: 'settled'; result: PromiseResult } | { kind: 'failed'; er
 export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOptions = {}) {
   const memoryLimitBytes = options.memoryLimitBytes ?? 32 * 1024 * 1024;
   const maxStackSizeBytes = options.maxStackSizeBytes ?? 512 * 1024;
-  const wallDeadlineMs = options.wallDeadlineMs ?? 1000;
+  const sliceBudgetMs = options.sliceBudgetMs ?? 3;
+  const totalBudgetMs = options.totalBudgetMs ?? 6;
+  const wallDeadlineMs = options.wallDeadlineMs ?? 30_000;
   const maxToolCalls = options.maxToolCalls ?? 50;
 
   return async function runUntrusted(code: string, dispatch: ToolDispatcher): Promise<unknown> {
     const runtime = QuickJS.newRuntime();
     runtime.setMemoryLimit(memoryLimitBytes);
     runtime.setMaxStackSize(maxStackSizeBytes);
-    const deadline = Date.now() + wallDeadlineMs;
-    const timeoutError = () => new Error('sandbox timed out after ' + wallDeadlineMs + ' ms');
+    const timeoutError = () => new Error('sandbox timed out after ' + totalBudgetMs + ' ms of CPU');
+    const wallDeadline = Date.now() + wallDeadlineMs;
+    const wallTimeoutError = () =>
+      new Error('sandbox timed out after ' + wallDeadlineMs + ' ms of wall time');
+    // Busy-time budget: only time spent executing guest code counts, so long
+    // awaits (fetch, Workers AI) never trip it while a tight loop does.
+    let sliceStart = 0;
+    let busyMs = 0;
     let interrupted = false;
+    const beginSlice = () => {
+      sliceStart = Date.now();
+    };
+    const endSlice = (count = true) => {
+      if (sliceStart && count) busyMs += Date.now() - sliceStart;
+      sliceStart = 0;
+    };
+    const overBudget = () => busyMs > totalBudgetMs;
     runtime.setInterruptHandler(() => {
-      if (Date.now() <= deadline) return false;
-      interrupted = true;
-      return true;
+      if (!sliceStart) return false;
+      const over = Date.now() - sliceStart > sliceBudgetMs || overBudget();
+      if (over) interrupted = true;
+      return over;
     });
     const context = runtime.newContext();
     const deferreds = new Set<ReturnType<typeof context.newPromise>>();
@@ -112,10 +134,21 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
       context.setProp(context.global, '__call', call);
       call.dispose();
 
-      context.unwrapResult(context.evalCode(BOOTSTRAP)).dispose();
+      beginSlice();
+      try {
+        context.unwrapResult(context.evalCode(BOOTSTRAP)).dispose();
+      } finally {
+        endSlice();
+      }
 
       const wrapped = '(async function () {\n' + code + '\n})()';
-      const evaluated = context.evalCode(wrapped);
+      beginSlice();
+      let evaluated;
+      try {
+        evaluated = context.evalCode(wrapped);
+      } finally {
+        endSlice();
+      }
       if (interrupted) {
         evaluated.dispose();
         throw timeoutError();
@@ -129,7 +162,14 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
 
       const pendingJobs = () => {
         while (jobs.length > 0) jobs.shift()?.();
-        const pending = runtime.executePendingJobs();
+        beginSlice();
+        let pending;
+        try {
+          pending = runtime.executePendingJobs();
+        } finally {
+          // Idle ticks (no guest job ran) are waiting, not CPU time.
+          endSlice(!pending || !('value' in pending) || pending.value > 0);
+        }
         if (pending && 'error' in pending && pending.error) {
           const errorHandle = pending.error;
           const text = message(context.dump(errorHandle));
@@ -137,7 +177,8 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
           if (interrupted) throw timeoutError();
           throw new Error('sandbox job failed: ' + text);
         }
-        if (interrupted || Date.now() >= deadline) throw timeoutError();
+        if (interrupted || overBudget()) throw timeoutError();
+        if (Date.now() >= wallDeadline) throw wallTimeoutError();
       };
       // Drain guest jobs, then yield a macrotask so pending host calls can settle, until
       // the guest promise resolves or the deadline interrupts it.

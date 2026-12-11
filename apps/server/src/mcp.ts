@@ -12,7 +12,7 @@ async function loadWorkerQuickJS(): Promise<QuickJSWASMModule> {
   return getQuickJS();
 }
 
-const SANDBOX_OPTIONS: SandboxOptions = { wallDeadlineMs: 800, maxToolCalls: 25 };
+const SANDBOX_OPTIONS: SandboxOptions = { maxToolCalls: 25 };
 
 function textResult(value: unknown) {
   // Always JSON text, so 3, "3" and undefined->null stay distinguishable for the client.

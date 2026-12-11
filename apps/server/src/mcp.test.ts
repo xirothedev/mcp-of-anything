@@ -146,10 +146,10 @@ describe('execute results', () => {
   test('an endless loop returns a timeout error, not a hang', async () => {
     const started = Date.now();
     const result = await execute('while (true) {}', {
-      sandboxOptions: { wallDeadlineMs: 100 },
+      sandboxOptions: { sliceBudgetMs: 10, totalBudgetMs: 20 },
     });
     expect(result.isError).toBe(true);
-    expect(firstText(result)).toBe('sandbox timed out after 100 ms');
+    expect(firstText(result)).toBe('sandbox timed out after 20 ms of CPU');
     expect(Date.now() - started).toBeLessThan(5000);
   });
 });

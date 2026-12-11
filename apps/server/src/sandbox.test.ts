@@ -8,8 +8,8 @@ let fast: ReturnType<typeof createSandbox>;
 
 beforeAll(async () => {
   const QuickJS = await newQuickJSWASMModuleFromVariant(variant);
-  run = createSandbox(QuickJS, { wallDeadlineMs: 200 });
-  fast = createSandbox(QuickJS, { wallDeadlineMs: 50, maxToolCalls: 2 });
+  run = createSandbox(QuickJS, { sliceBudgetMs: 50, totalBudgetMs: 200, wallDeadlineMs: 400 });
+  fast = createSandbox(QuickJS, { sliceBudgetMs: 10, totalBudgetMs: 30, maxToolCalls: 2 });
 });
 
 const noTools = async () => undefined;
@@ -69,7 +69,7 @@ describe('sandbox', () => {
   test('times out when a tool never settles', async () => {
     const never = () => new Promise<never>(() => {});
     await expect(settles(run('return await tools.never({});', never))).rejects.toThrow(
-      /sandbox timed out after 200 ms/,
+      /sandbox timed out/,
     );
   });
 
