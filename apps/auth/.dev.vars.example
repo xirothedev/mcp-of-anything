@@ -1,0 +1,3 @@
+# Copy to .dev.vars (gitignored) and fill in. Deployed Workers get these via wrangler secret put.
+GITHUB_CLIENT_SECRET=
+GOOGLE_CLIENT_SECRET=

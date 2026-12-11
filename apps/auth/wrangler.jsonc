@@ -9,8 +9,10 @@
     "head_sampling_rate": 0.1,
   },
   "vars": {
-    "ISSUER_URL": "https://mcp-of-anything-auth.<account-subdomain>.workers.dev",
-    "RESOURCE_URL": "https://mcp-of-anything-server.<account-subdomain>.workers.dev/mcp",
+    "ISSUER_URL": "https://mcp-of-anything-auth.xirothedev.workers.dev",
+    "RESOURCE_URL": "https://mcp-of-anything-server.xirothedev.workers.dev/mcp",
+    "GITHUB_CLIENT_ID": "Ov23liJj84qRFSpv8W9s",
+    "GOOGLE_CLIENT_ID": "138674722063-4j77p58et2tscptuq44d6lnkq2jk63fi.apps.googleusercontent.com",
   },
-  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "replace-with-namespace-id" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "9044c8363f81469da8cd7efb6edebd48" }],
 }

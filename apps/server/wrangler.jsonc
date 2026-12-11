@@ -8,16 +8,21 @@
     "enabled": true,
     "head_sampling_rate": 0.1,
   },
+  "vars": {
+    "ISSUER_URL": "https://mcp-of-anything-auth.xirothedev.workers.dev",
+    "RESOURCE_URL": "https://mcp-of-anything-server.xirothedev.workers.dev/mcp",
+  },
   "ai": {
     "binding": "AI",
   },
-  "kv_namespaces": [{ "binding": "CACHE", "id": "replace-with-namespace-id" }],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "79c6cfcc92334ab1ba7e82b61468889f" }],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "mcp-of-anything",
-      "database_id": "replace-with-database-id",
+      "database_id": "9bce8980-10b6-4b5f-b433-dd3e99a386f2",
     },
   ],
   "r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "mcp-of-anything-artifacts" }],
+  "services": [{ "binding": "AUTH_SERVER", "service": "mcp-of-anything-auth" }],
 }
