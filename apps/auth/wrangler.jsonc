@@ -3,10 +3,14 @@
   "name": "mcp-of-anything-auth",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-11",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.1,
+  },
+  "vars": {
+    "ISSUER_URL": "https://mcp-of-anything-auth.<account-subdomain>.workers.dev",
+    "RESOURCE_URL": "https://mcp-of-anything-server.<account-subdomain>.workers.dev/mcp",
   },
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "replace-with-namespace-id" }],
 }
