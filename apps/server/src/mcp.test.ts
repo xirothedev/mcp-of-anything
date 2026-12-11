@@ -1,10 +1,18 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { createMcpServer } from './mcp';
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync';
+import { newQuickJSWASMModuleFromVariant, type QuickJSWASMModule } from 'quickjs-emscripten-core';
+import { createMcpServer, type McpServerOptions } from './mcp';
 
-async function connect() {
-  const server = createMcpServer();
+let QuickJS: QuickJSWASMModule;
+
+beforeAll(async () => {
+  QuickJS = await newQuickJSWASMModuleFromVariant(variant);
+});
+
+async function connect(options: McpServerOptions = {}) {
+  const server = createMcpServer({ loadQuickJS: async () => QuickJS, ...options });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: 'test', version: '0.0.0' });
@@ -12,12 +20,25 @@ async function connect() {
   return client;
 }
 
-function firstText(result: Awaited<ReturnType<Client['callTool']>>): unknown {
+function firstText(result: Awaited<ReturnType<Client['callTool']>>): string {
   const content = result.content;
   if (!Array.isArray(content) || content.length === 0) throw new Error('empty result');
   const block = content[0];
   if (!block || block.type !== 'text') throw new Error('not text');
-  return JSON.parse(block.text);
+  return block.text;
+}
+
+function firstJson(result: Awaited<ReturnType<Client['callTool']>>): unknown {
+  return JSON.parse(firstText(result));
+}
+
+async function execute(code: string, options?: McpServerOptions) {
+  const client = await connect(options);
+  try {
+    return await client.callTool({ name: 'execute', arguments: { code } });
+  } finally {
+    await client.close();
+  }
 }
 
 describe('mcp server', () => {
@@ -30,7 +51,7 @@ describe('mcp server', () => {
 
   test('search finds tools by query', async () => {
     const client = await connect();
-    const hits = firstText(
+    const hits = firstJson(
       await client.callTool({ name: 'search', arguments: { query: 'base64' } }),
     ) as Array<{ name: string }>;
     expect(hits.map((hit) => hit.name)).toContain('base64_encode');
@@ -39,7 +60,7 @@ describe('mcp server', () => {
 
   test('describe returns a schema', async () => {
     const client = await connect();
-    const described = firstText(
+    const described = firstJson(
       await client.callTool({ name: 'describe', arguments: { tool: 'bmi' } }),
     ) as { inputSchema?: unknown };
     expect(described.inputSchema).toBeDefined();
@@ -55,7 +76,7 @@ describe('mcp server', () => {
 
   test('run calls a catalog tool', async () => {
     const client = await connect();
-    const value = firstText(
+    const value = firstJson(
       await client.callTool({
         name: 'run',
         arguments: { tool: 'bmi', args: { weight_kg: 70, height_cm: 175 } },
@@ -64,5 +85,71 @@ describe('mcp server', () => {
     expect(value.bmi).toBe(22.9);
     expect(value.category).toBe('normal');
     await client.close();
+  });
+});
+
+describe('execute results', () => {
+  // Regression: a primitive result used to reach the client as bare text ("3"),
+  // so a number and the string "3" were indistinguishable.
+  test('a numeric result is JSON text', async () => {
+    expect(firstText(await execute('return 1 + 2'))).toBe('3');
+  });
+
+  test('a string result stays a JSON string', async () => {
+    expect(firstText(await execute('return "abc"'))).toBe('"abc"');
+  });
+
+  test('a boolean result stays JSON', async () => {
+    expect(firstText(await execute('return true'))).toBe('true');
+  });
+
+  test('a null result stays JSON', async () => {
+    expect(firstText(await execute('return null'))).toBe('null');
+  });
+
+  test('an object result is JSON', async () => {
+    expect(firstText(await execute('return { x: 1 }'))).toBe('{"x":1}');
+  });
+
+  // Regression: an undefined return produced a content block with text: undefined,
+  // which the client rejects as an invalid tools/call result.
+  test('an undefined result becomes null', async () => {
+    expect(firstText(await execute('return undefined;'))).toBe('null');
+  });
+
+  test('code with no return becomes null', async () => {
+    expect(firstText(await execute('1 + 2'))).toBe('null');
+  });
+
+  // Regression: an uncaught tool error crashed the Worker (Cloudflare 1102)
+  // instead of coming back as a structured isError result.
+  test('an unknown tool returns an isError result', async () => {
+    const result = await execute('return tools.nope({});');
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toBe('sandbox error: unknown tool: nope');
+  });
+
+  test('a catalog tool that throws returns an isError result, not a crash', async () => {
+    const result = await execute('return await tools.jwt_decode({ token: "not-a-jwt" });');
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toBe('sandbox error: not a JWT');
+  });
+
+  test('a thrown error returns an isError result', async () => {
+    const result = await execute('throw new Error("boom");');
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toBe('sandbox error: boom');
+  });
+
+  // Regression: an endless loop was killed by the platform (503 / error 1102)
+  // instead of the sandbox interrupt.
+  test('an endless loop returns a timeout error, not a hang', async () => {
+    const started = Date.now();
+    const result = await execute('while (true) {}', {
+      sandboxOptions: { wallDeadlineMs: 100 },
+    });
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toBe('sandbox timed out after 100 ms');
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 });

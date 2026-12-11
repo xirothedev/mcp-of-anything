@@ -4,13 +4,30 @@ import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
 import { createSandbox } from './sandbox';
 
 let run: ReturnType<typeof createSandbox>;
+let fast: ReturnType<typeof createSandbox>;
 
 beforeAll(async () => {
   const QuickJS = await newQuickJSWASMModuleFromVariant(variant);
   run = createSandbox(QuickJS, { wallDeadlineMs: 200 });
+  fast = createSandbox(QuickJS, { wallDeadlineMs: 50, maxToolCalls: 2 });
 });
 
 const noTools = async () => undefined;
+
+// A stuck sandbox must fail the test instead of hanging the suite.
+async function settles<T>(promise: Promise<T>, ms = 5000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('sandbox did not settle')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 describe('sandbox', () => {
   test('evaluates code and returns the value', async () => {
@@ -34,7 +51,50 @@ describe('sandbox', () => {
     expect(await run('return typeof fetch', noTools)).toBe('undefined');
   });
 
-  test('interrupts an endless loop', async () => {
-    await expect(run('while (true) {}', noTools)).rejects.toThrow();
+  test('interrupts an endless loop with a timeout error', async () => {
+    const started = Date.now();
+    await expect(settles(run('while (true) {}', noTools))).rejects.toThrow(
+      /sandbox timed out after 200 ms/,
+    );
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  test('interrupts a loop that keeps a tool pending', async () => {
+    const never = () => new Promise<never>(() => {});
+    await expect(settles(run('tools.never({}); while (true) {}', never))).rejects.toThrow(
+      /sandbox timed out/,
+    );
+  });
+
+  test('times out when a tool never settles', async () => {
+    const never = () => new Promise<never>(() => {});
+    await expect(settles(run('return await tools.never({});', never))).rejects.toThrow(
+      /sandbox timed out after 200 ms/,
+    );
+  });
+
+  test('times out after an awaited tool call in a loop', async () => {
+    await expect(
+      settles(run('await tools.ok({}); while (true) {}', async () => 1)),
+    ).rejects.toThrow(/sandbox timed out/);
+  });
+
+  test('a late tool rejection after the timeout does not crash the next run', async () => {
+    const late = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      throw new Error('late boom');
+    };
+    await expect(settles(run('return await tools.slow({});', late))).rejects.toThrow(
+      /sandbox timed out/,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(await run('return 7', noTools)).toBe(7);
+  });
+
+  test('enforces the tool call limit', async () => {
+    const dispatch = async () => 1;
+    await expect(settles(fast('while (true) { await tools.ok({}); }', dispatch))).rejects.toThrow(
+      'tool call limit exceeded',
+    );
   });
 });

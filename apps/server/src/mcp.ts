@@ -1,25 +1,42 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { TOOLS, describeTool, findTool, searchTools } from '@mcp-of-anything/catalog';
 import { z } from 'zod';
-import { createSandbox, type ToolDispatcher } from './sandbox';
+import { createSandbox, type SandboxOptions, type ToolDispatcher } from './sandbox';
+import type { QuickJSWASMModule } from 'quickjs-emscripten-core';
+
+// Exposed for tests: the wasm import in ./quickjs is Worker-only, so tests inject a module.
+export type QuickJSLoader = () => Promise<QuickJSWASMModule>;
+
+async function loadWorkerQuickJS(): Promise<QuickJSWASMModule> {
+  const { getQuickJS } = await import('./quickjs');
+  return getQuickJS();
+}
+
+const SANDBOX_OPTIONS: SandboxOptions = { wallDeadlineMs: 800, maxToolCalls: 25 };
 
 function textResult(value: unknown) {
-  return {
-    content: [
-      { type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) },
-    ],
-  };
+  // Always JSON text, so 3, "3" and undefined->null stay distinguishable for the client.
+  const text = JSON.stringify(value) ?? 'null';
+  return { content: [{ type: 'text' as const, text }] };
 }
 
 function errorResult(message: string) {
-  return { isError: true, ...textResult(message) };
+  // Errors stay plain text: a message is already unambiguous.
+  return { isError: true, content: [{ type: 'text' as const, text: message }] };
 }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function createMcpServer(): McpServer {
+export interface McpServerOptions {
+  loadQuickJS?: QuickJSLoader;
+  sandboxOptions?: SandboxOptions;
+}
+
+export function createMcpServer(options: McpServerOptions = {}): McpServer {
+  const loadQuickJS = options.loadQuickJS ?? loadWorkerQuickJS;
+  const sandboxOptions = options.sandboxOptions ?? SANDBOX_OPTIONS;
   const server = new McpServer({ name: 'mcp-of-anything', version: '0.0.0' });
 
   server.registerTool(
@@ -74,16 +91,14 @@ export function createMcpServer(): McpServer {
       inputSchema: z.object({ code: z.string().min(1).max(20_000) }),
     },
     async ({ code }) => {
-      // Loaded lazily: the wasm variant import is Worker-only.
-      const { getQuickJS } = await import('./quickjs');
-      const QuickJS = await getQuickJS();
-      const runUntrusted = createSandbox(QuickJS, { wallDeadlineMs: 800, maxToolCalls: 25 });
       const dispatch: ToolDispatcher = async (name, args) => {
         const found = findTool(name);
         if (!found) throw new Error('unknown tool: ' + name);
         return found.run(args[0] ?? {});
       };
       try {
+        const QuickJS = await loadQuickJS();
+        const runUntrusted = createSandbox(QuickJS, sandboxOptions);
         return textResult(await runUntrusted(code, dispatch));
       } catch (error) {
         return errorResult(errorMessage(error));
