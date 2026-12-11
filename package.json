@@ -10,6 +10,7 @@
   "scripts": {
     "build": "turbo run build",
     "check": "turbo run check",
+    "deploy": "bun run --filter '@mcp-of-anything/auth' deploy && bun run --filter '@mcp-of-anything/server' deploy",
     "dev": "turbo run dev",
     "fmt": "bun fmt",
     "fmt:check": "bun fmt --check",
