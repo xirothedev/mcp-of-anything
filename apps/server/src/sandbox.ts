@@ -11,6 +11,12 @@ export interface SandboxOptions {
   totalBudgetMs?: number;
   /** Backstop for runs that wait on something that never settles. */
   wallDeadlineMs?: number;
+  /**
+   * Interrupt-handler invocations allowed across the run. QuickJS calls the
+   * handler every few thousand bytecodes, so this bounds executed work even
+   * when the clock is frozen during synchronous execution (as on Workers).
+   */
+  maxInterruptChecks?: number;
   maxToolCalls?: number;
 }
 
@@ -58,9 +64,10 @@ type Outcome = { kind: 'settled'; result: PromiseResult } | { kind: 'failed'; er
 export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOptions = {}) {
   const memoryLimitBytes = options.memoryLimitBytes ?? 32 * 1024 * 1024;
   const maxStackSizeBytes = options.maxStackSizeBytes ?? 512 * 1024;
-  const sliceBudgetMs = options.sliceBudgetMs ?? 3;
-  const totalBudgetMs = options.totalBudgetMs ?? 6;
+  const sliceBudgetMs = options.sliceBudgetMs ?? 4;
+  const totalBudgetMs = options.totalBudgetMs ?? 8;
   const wallDeadlineMs = options.wallDeadlineMs ?? 30_000;
+  const maxInterruptChecks = options.maxInterruptChecks ?? 1500;
   const maxToolCalls = options.maxToolCalls ?? 50;
 
   return async function runUntrusted(code: string, dispatch: ToolDispatcher): Promise<unknown> {
@@ -75,6 +82,7 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
     // awaits (fetch, Workers AI) never trip it while a tight loop does.
     let sliceStart = 0;
     let busyMs = 0;
+    let checks = 0;
     let interrupted = false;
     const beginSlice = () => {
       sliceStart = Date.now();
@@ -85,8 +93,10 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
     };
     const overBudget = () => busyMs > totalBudgetMs;
     runtime.setInterruptHandler(() => {
-      if (!sliceStart) return false;
-      const over = Date.now() - sliceStart > sliceBudgetMs || overBudget();
+      checks += 1;
+      const over =
+        checks > maxInterruptChecks ||
+        (sliceStart !== 0 && (Date.now() - sliceStart > sliceBudgetMs || overBudget()));
       if (over) interrupted = true;
       return over;
     });
