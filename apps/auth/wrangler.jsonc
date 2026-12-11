@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mcp-of-anything-auth",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+  },
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "replace-with-namespace-id" }],
+}

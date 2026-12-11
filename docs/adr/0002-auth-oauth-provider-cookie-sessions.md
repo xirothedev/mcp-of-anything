@@ -1,0 +1,3 @@
+# Auth: workers-oauth-provider for MCP, cookie sessions for the console
+
+MCP authorization follows the MCP specification (revision 2026-07-28): OAuth 2.1 with PKCE, RFC 8707 resource indicators, and RFC 9728 protected-resource metadata. The auth Worker uses @cloudflare/workers-oauth-provider with its KV-backed state, and GitHub plus Google are the upstream identities. The console keeps its own revocable session: a hashed session row in D1 behind a __Host- cookie, so a leaked cookie can be revoked without touching the identity provider. We rejected a hand-rolled authorization server because it carries the full OAuth security burden, and Cloudflare Access because the product wants GitHub and Google sign-in directly.

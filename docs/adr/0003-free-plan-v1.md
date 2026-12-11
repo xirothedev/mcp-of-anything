@@ -1,0 +1,3 @@
+# Free-plan v1, paid capabilities in v2
+
+Workers Free covers the expected load at 100 monthly active users, but two capabilities are Workers Paid only: Containers (media download and transcoding, OCR, office and e-book conversion) and Dynamic Workers (the code-mode execute sandbox). v1 ships on the free plan with search, describe, and run as meta-tools, and the catalog marks paid-only tools so the registry never serves what the deployment cannot run. v2 enables execute and container tools after a plan upgrade. The consequence is a hard 10 ms CPU and 128 MB memory budget per v1 request, so every free tool must be a thin wrapper over a fast primitive or an external call.

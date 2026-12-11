@@ -1,0 +1,3 @@
+# Monorepo: Turborepo over Bun workspaces
+
+The product is several deployable units - the MCP server, the OAuth authorization server, the console - plus shared packages: the catalog, shared schemas, and a client SDK. Keeping them in one repo with Bun workspaces and Turborepo means a catalog or schema change lands with every consumer in the same PR and one lockfile, while Turbo caches typecheck and tests per package. We rejected a single package because the files would blow past the 300-line cap and couple independent deploy units, and pnpm because Bun is already the runtime and package manager here.
