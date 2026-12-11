@@ -23,7 +23,7 @@ export const textTools: ToolDefinition[] = [
     summary: 'Remove markdown syntax and keep the plain text.',
     availability: 'free',
     input: z.object({ markdown: z.string() }),
-    run: ({ markdown }) => stripMarkdown(markdown)
+    run: ({ markdown }) => stripMarkdown(markdown),
   }),
   defineTool({
     name: 'word_count',
@@ -35,7 +35,7 @@ export const textTools: ToolDefinition[] = [
       words: text.split(/\s+/).filter(Boolean).length,
       characters: text.length,
       lines: text.split('\n').length,
-      sentences: text.split(/[.!?]+\s/).filter((part) => part.trim().length > 0).length
-    })
-  })
+      sentences: text.split(/[.!?]+\s/).filter((part) => part.trim().length > 0).length,
+    }),
+  }),
 ];

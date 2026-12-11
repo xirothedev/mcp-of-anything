@@ -5,7 +5,16 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "deploy": "wrangler deploy",
-    "dev": "wrangler dev"
+    "deploy": "bun run vendor:wasm && wrangler deploy",
+    "dev": "bun run vendor:wasm && wrangler dev",
+    "test": "bun test",
+    "vendor:wasm": "bun scripts/vendor-wasm.ts"
+  },
+  "dependencies": {
+    "@jitl/quickjs-ng-wasmfile-release-sync": "^0.32.0",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "agents": "^0.36.0",
+    "quickjs-emscripten-core": "^0.32.0",
+    "zod": "^4.6.7"
   }
 }
