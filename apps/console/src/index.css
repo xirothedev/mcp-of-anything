@@ -1,1 +1,23 @@
 @import 'tailwindcss';
+
+@theme {
+  --color-bg: #fbfbfa;
+  --color-surface: #ffffff;
+  --color-ink: #1f2328;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+  --color-accent: #2563eb;
+  --color-accent-strong: #1d4ed8;
+  --color-ok: #16a34a;
+  --color-warn: #d97706;
+  --color-danger: #dc2626;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-bg text-ink antialiased;
+  }
+}
