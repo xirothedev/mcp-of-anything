@@ -1,5 +1,11 @@
-import { KeyRound, Layers, LayoutDashboard, ShieldCheck, Wrench } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import {
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  ShieldCheck,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import { cn } from 'cn';
 
 export type PageId = 'overview' | 'tools' | 'groups' | 'keys' | 'consent';

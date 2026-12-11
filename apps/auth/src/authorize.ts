@@ -1,5 +1,4 @@
-import { AuthorizationError } from '@cloudflare/workers-oauth-provider';
-import type { ConsentDescription } from '@cloudflare/workers-oauth-provider';
+import { AuthorizationError, type ConsentDescription } from '@cloudflare/workers-oauth-provider';
 import { randomVerifier, s256 } from './crypto';
 import type { Env } from './env';
 import { escapeHtml, htmlResponse, page } from './html';

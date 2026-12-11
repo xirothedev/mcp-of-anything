@@ -91,18 +91,16 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
       const promiseHandle = context.unwrapResult(context.evalCode(wrapped));
 
       type PromiseResult = Awaited<ReturnType<typeof context.resolvePromise>>;
-      let settled: PromiseResult | undefined;
-      let failed: unknown;
-      context.resolvePromise(promiseHandle).then(
-        (result) => {
-          settled = result;
-        },
-        (error: unknown) => {
-          failed = error;
-        },
+      type Outcome =
+        | { kind: 'tick' }
+        | { kind: 'settled'; value: PromiseResult }
+        | { kind: 'failed'; error: unknown };
+      const native = context.resolvePromise(promiseHandle).then(
+        (value): Outcome => ({ kind: 'settled', value }),
+        (error: unknown): Outcome => ({ kind: 'failed', error }),
       );
-
-      while (settled === undefined && failed === undefined) {
+      let outcome: Outcome = { kind: 'tick' };
+      while (outcome.kind === 'tick') {
         while (jobs.length > 0) {
           const job = jobs.shift();
           job?.();
@@ -114,11 +112,16 @@ export function createSandbox(QuickJS: QuickJSWASMModule, options: SandboxOption
           dumped.dispose();
           throw new Error('sandbox job failed: ' + text);
         }
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        // Yield a macrotask so pending fetches can settle before the next tick.
+        outcome = await Promise.race([
+          native,
+          new Promise<Outcome>((resolve) => setTimeout(() => resolve({ kind: 'tick' }), 0)),
+        ]);
       }
       promiseHandle.dispose();
-      if (failed !== undefined) throw new Error('sandbox failed: ' + message(failed));
-      if (settled === undefined) throw new Error('sandbox failed');
+      if (outcome.kind === 'failed') throw new Error('sandbox failed: ' + message(outcome.error));
+      if (outcome.kind !== 'settled') throw new Error('sandbox failed');
+      const settled = outcome.value;
       if ('error' in settled && settled.error) {
         const errorHandle = settled.error;
         const text = message(context.dump(errorHandle));
