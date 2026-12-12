@@ -30,6 +30,7 @@ export function describeTool(name: string) {
     group: tool.group,
     summary: tool.summary,
     availability: tool.availability,
-    inputSchema: z.toJSONSchema(tool.input),
+    // Input side: defaulted fields are optional for callers even though the output has them.
+    inputSchema: z.toJSONSchema(tool.input, { io: 'input' }),
   };
 }

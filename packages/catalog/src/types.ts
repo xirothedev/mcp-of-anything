@@ -22,12 +22,14 @@ interface ToolSpec<S extends z.ZodType, O> {
 }
 
 export function defineTool<S extends z.ZodType, O>(spec: ToolSpec<S, O>): ToolDefinition {
+  // z.object() strips unknown keys, but a tool input is closed: reject extras and name them.
+  const input = (spec.input instanceof z.ZodObject ? spec.input.strict() : spec.input) as S;
   return {
     name: spec.name,
     group: spec.group,
     summary: spec.summary,
     availability: spec.availability,
-    input: spec.input,
-    run: async (input: unknown) => spec.run(spec.input.parse(input)),
+    input,
+    run: async (raw: unknown) => spec.run(input.parse(raw)),
   };
 }

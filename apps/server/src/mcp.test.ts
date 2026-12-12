@@ -86,6 +86,40 @@ describe('mcp server', () => {
     expect(value.category).toBe('normal');
     await client.close();
   });
+
+  // Regression: extra arguments were silently stripped by the tool's z.object schema.
+  test('run rejects an extra argument', async () => {
+    const client = await connect();
+    const result = await client.callTool({
+      name: 'run',
+      arguments: { tool: 'bmi', args: { weight_kg: 70, height_cm: 175, extra: 1 } },
+    });
+    expect(result.isError).toBe(true);
+    expect(firstText(result)).toContain('extra');
+    await client.close();
+  });
+
+  // Regression: a defaulted field (hash.algorithm) was listed as required.
+  test('describe marks a defaulted field as optional', async () => {
+    const client = await connect();
+    const described = firstJson(
+      await client.callTool({ name: 'describe', arguments: { tool: 'hash' } }),
+    ) as { inputSchema: { required?: string[] } };
+    expect(described.inputSchema.required).toEqual(['text']);
+    await client.close();
+  });
+
+  // Regression: an empty-string tool result was indistinguishable from null.
+  test('run keeps an empty string result distinguishable from null', async () => {
+    const client = await connect();
+    const result = await client.callTool({
+      name: 'run',
+      arguments: { tool: 'strip_markdown', args: { markdown: '' } },
+    });
+    expect(firstText(result)).toBe('""');
+    expect(firstJson(result)).toBe('');
+    await client.close();
+  });
 });
 
 describe('execute results', () => {
@@ -97,6 +131,12 @@ describe('execute results', () => {
 
   test('a string result stays a JSON string', async () => {
     expect(firstText(await execute('return "abc"'))).toBe('"abc"');
+  });
+
+  // Regression: an empty string was rendered as null instead of the JSON text "".
+  test('an empty string result stays distinguishable from null', async () => {
+    expect(firstText(await execute('return ""'))).toBe('""');
+    expect(firstJson(await execute('return ""'))).toBe('');
   });
 
   test('a boolean result stays JSON', async () => {
@@ -132,7 +172,8 @@ describe('execute results', () => {
   test('a catalog tool that throws returns an isError result, not a crash', async () => {
     const result = await execute('return await tools.jwt_decode({ token: "not-a-jwt" });');
     expect(result.isError).toBe(true);
-    expect(firstText(result)).toBe('sandbox error: not a JWT');
+    // Prefix only: the catalog's message details may change independently of this test.
+    expect(firstText(result)).toStartWith('sandbox error: not a JWT');
   });
 
   test('a thrown error returns an isError result', async () => {

@@ -15,8 +15,9 @@ async function loadWorkerQuickJS(): Promise<QuickJSWASMModule> {
 const SANDBOX_OPTIONS: SandboxOptions = { maxToolCalls: 25 };
 
 function textResult(value: unknown) {
-  // Always JSON text, so 3, "3" and undefined->null stay distinguishable for the client.
-  const text = JSON.stringify(value) ?? 'null';
+  // JSON text keeps values distinguishable for the client: 3 vs "3", "" vs null.
+  const text =
+    value === undefined ? 'null' : value === '' ? '""' : (JSON.stringify(value) ?? 'null');
   return { content: [{ type: 'text' as const, text }] };
 }
 
