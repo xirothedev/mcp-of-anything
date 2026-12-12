@@ -23,7 +23,18 @@ const HASHES = { sha1: 'SHA-1', sha256: 'SHA-256', sha512: 'SHA-512' } as const;
 
 function decodeSegment(segment: string): unknown {
   const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
-  return JSON.parse(decoder.decode(fromBase64(normalized)));
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  let json: string;
+  try {
+    json = decoder.decode(fromBase64(padded));
+  } catch {
+    throw new Error('JWT segment is not valid base64url');
+  }
+  try {
+    return JSON.parse(json);
+  } catch {
+    throw new Error('JWT segment is not valid JSON');
+  }
 }
 
 export const encodingTools: ToolDefinition[] = [
@@ -81,18 +92,27 @@ export const encodingTools: ToolDefinition[] = [
     input: z.object({ token: z.string() }),
     run: ({ token }) => {
       const parts = token.split('.');
-      if (parts.length < 2 || !parts[0] || !parts[1]) throw new Error('not a JWT');
-      const header = decodeSegment(parts[0]);
-      const payload = decodeSegment(parts[1]);
+      if (parts.length !== 3) {
+        throw new Error('not a JWT: expected 3 segments (header.payload.signature)');
+      }
+      const [headerPart, payloadPart] = parts;
+      if (!headerPart || !payloadPart) {
+        throw new Error('not a JWT: header and payload must not be empty');
+      }
+      const header = decodeSegment(headerPart);
+      const payload = decodeSegment(payloadPart);
       const exp =
         typeof payload === 'object' && payload !== null && 'exp' in payload
           ? payload.exp
           : undefined;
-      return {
-        header,
-        payload,
-        expired: typeof exp === 'number' ? exp * 1000 < Date.now() : false,
-      };
+      // A non-numeric exp is malformed, so treat it as expired rather than valid forever.
+      const expired =
+        exp === undefined
+          ? false
+          : typeof exp === 'number' && Number.isFinite(exp)
+            ? exp * 1000 < Date.now()
+            : true;
+      return { header, payload, expired };
     },
   }),
 ];
